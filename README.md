@@ -16,9 +16,17 @@ docker compose up --build
 
 Then open http://localhost:8080. Envoy routes `/api/identity/*` and `/api/messaging/*` to the Python services and everything else to the web client.
 
+## First account
+
+There's no public sign-up. Create a family from the command line and open the invite it prints. Whoever uses it first becomes the owner.
+
+```sh
+docker compose exec identity python -m app.cli new-family "The Smiths"
+```
+
 ## Database changes
 
-MySQL migrations live in `db/migrations`, written by hand. Compose applies them before the services start.
+Postgres migrations live in `db/migrations`, written by hand. Compose applies them before the services start.
 
 ```sh
 docker compose run --rm -u "$(id -u)" migrate alembic revision -m "what changed"   # then edit the new file
