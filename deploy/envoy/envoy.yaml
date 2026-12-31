@@ -1,0 +1,58 @@
+# Edge proxy. The only thing that listens on a public port.
+# JWT checks and ext_authz for Immich/Nextcloud get added in later milestones.
+static_resources:
+  listeners:
+    - name: http
+      address:
+        socket_address: { address: 0.0.0.0, port_value: 8080 }
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: ingress
+                upgrade_configs:
+                  - upgrade_type: websocket
+                route_config:
+                  virtual_hosts:
+                    - name: familyhub
+                      domains: ["*"]
+                      routes:
+                        - match: { prefix: "/api/identity/" }
+                          route: { cluster: identity, prefix_rewrite: "/" }
+                        - match: { prefix: "/api/messaging/" }
+                          # timeout 0 so long-lived WebSockets aren't cut off
+                          route: { cluster: messaging, prefix_rewrite: "/", timeout: 0s }
+                        - match: { prefix: "/" }
+                          route: { cluster: web }
+                http_filters:
+                  - name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+  clusters:
+    - name: identity
+      type: STRICT_DNS
+      load_assignment:
+        cluster_name: identity
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: identity, port_value: 8000 } } }
+    - name: messaging
+      type: STRICT_DNS
+      load_assignment:
+        cluster_name: messaging
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: messaging, port_value: 8000 } } }
+    - name: web
+      type: STRICT_DNS
+      load_assignment:
+        cluster_name: web
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: web, port_value: 8080 } } }
+
+admin:
+  address:
+    socket_address: { address: 127.0.0.1, port_value: 9901 }

@@ -1,0 +1,78 @@
+# Local dev stack. Immich and Nextcloud join in milestone 4.
+name: familyhub
+
+x-mysql-url: &mysql-url mysql://familyhub:${MYSQL_PASSWORD:-familyhub}@mysql:3306/familyhub
+
+services:
+  envoy:
+    image: envoyproxy/envoy:v1.36-latest
+    volumes:
+      - ./deploy/envoy/envoy.yaml:/etc/envoy/envoy.yaml:ro
+    ports:
+      - "8080:8080"
+    depends_on: [identity, messaging, web]
+
+  web:
+    build: ./web
+
+  identity:
+    build: ./services/identity
+    environment:
+      MYSQL_URL: *mysql-url
+    depends_on:
+      mysql: { condition: service_healthy }
+
+  messaging:
+    build: ./services/messaging
+    environment:
+      MYSQL_URL: *mysql-url
+      MONGO_URL: mongodb://mongo:27017/familyhub
+      NATS_URL: nats://nats:4222
+    depends_on:
+      mysql: { condition: service_healthy }
+      mongo: { condition: service_healthy }
+      nats: { condition: service_started }
+
+  location:
+    build: ./services/location
+    environment:
+      MONGO_URL: mongodb://mongo:27017/familyhub
+      NATS_URL: nats://nats:4222
+    depends_on:
+      mongo: { condition: service_healthy }
+      nats: { condition: service_started }
+
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-devroot}
+      MYSQL_DATABASE: familyhub
+      MYSQL_USER: familyhub
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-familyhub}
+    volumes:
+      - mysql:/var/lib/mysql
+    ports:
+      - "127.0.0.1:3306:3306" # local only, for poking around and benchmarks
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 5s
+      retries: 30
+
+  mongo:
+    image: mongo:8.0
+    volumes:
+      - mongo:/data/db
+    ports:
+      - "127.0.0.1:27017:27017"
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      retries: 30
+
+  nats:
+    image: nats:2.11
+    command: ["-js"]
+
+volumes:
+  mysql:
+  mongo:
