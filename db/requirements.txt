@@ -1,0 +1,4 @@
+alembic>=1.14
+sqlalchemy>=2.0
+pymysql>=1.1
+cryptography>=44  # MySQL 8's default auth plugin needs it

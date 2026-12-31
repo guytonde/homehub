@@ -88,6 +88,7 @@ The server can read photos and files. It can't read message contents or coordina
 
 ```
 docs/                 design notes (this file)
+db/                   Alembic migrations for the shared MySQL database
 services/identity/    FastAPI: auth, families, OIDC
 services/messaging/   FastAPI: threads, MLS delivery, WebSockets
 services/location/    C++ gRPC: pings, last-known cache

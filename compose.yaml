@@ -1,7 +1,7 @@
 # Local dev stack. Immich and Nextcloud join in milestone 4.
 name: familyhub
 
-x-mysql-url: &mysql-url mysql://familyhub:${MYSQL_PASSWORD:-familyhub}@mysql:3306/familyhub
+x-database-url: &database-url mysql+pymysql://familyhub:${MYSQL_PASSWORD:-familyhub}@mysql:3306/familyhub
 
 services:
   envoy:
@@ -15,21 +15,31 @@ services:
   web:
     build: ./web
 
+  # Applies MySQL migrations, then exits. The services wait for it.
+  migrate:
+    build: ./db
+    environment:
+      DATABASE_URL: *database-url
+    volumes:
+      - ./db/migrations:/db/migrations # edit migrations without rebuilding
+    depends_on:
+      mysql: { condition: service_healthy }
+
   identity:
     build: ./services/identity
     environment:
-      MYSQL_URL: *mysql-url
+      DATABASE_URL: *database-url
     depends_on:
-      mysql: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
 
   messaging:
     build: ./services/messaging
     environment:
-      MYSQL_URL: *mysql-url
+      DATABASE_URL: *database-url
       MONGO_URL: mongodb://mongo:27017/familyhub
       NATS_URL: nats://nats:4222
     depends_on:
-      mysql: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
       mongo: { condition: service_healthy }
       nats: { condition: service_started }
 

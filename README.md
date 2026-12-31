@@ -15,3 +15,12 @@ docker compose up --build
 ```
 
 Then open http://localhost:8080. Envoy routes `/api/identity/*` and `/api/messaging/*` to the Python services and everything else to the web client.
+
+## Database changes
+
+MySQL migrations live in `db/migrations`, written by hand. Compose applies them before the services start.
+
+```sh
+docker compose run --rm -u "$(id -u)" migrate alembic revision -m "what changed"   # then edit the new file
+docker compose run --rm migrate                                                    # apply it
+```
