@@ -1,9 +1,9 @@
 """Checks that the ORM models match what the migrations actually built.
 
-Needs a migrated MySQL, so it's skipped unless DATABASE_URL is set:
+Needs a migrated Postgres, so it's skipped unless DATABASE_URL is set:
 
-    docker compose up -d mysql migrate
-    DATABASE_URL=mysql+pymysql://familyhub:familyhub@127.0.0.1:3306/familyhub pytest
+    docker compose up -d postgres migrate
+    DATABASE_URL=postgresql+psycopg://familyhub:familyhub@127.0.0.1:5432/familyhub pytest
 """
 
 import os
@@ -17,7 +17,7 @@ from sqlalchemy import select
 from app import db
 from app.models import Base, Family, Membership, Role, User
 
-pytestmark = pytest.mark.skipif("DATABASE_URL" not in os.environ, reason="needs MySQL")
+pytestmark = pytest.mark.skipif("DATABASE_URL" not in os.environ, reason="needs Postgres")
 
 
 def test_models_match_migrations():

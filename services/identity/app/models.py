@@ -10,23 +10,23 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
-    BINARY,
-    JSON,
-    VARBINARY,
+    BigInteger,
+    DateTime,
     Enum,
     ForeignKey,
+    Index,
     LargeBinary,
     MetaData,
     String,
+    Uuid,
     text,
 )
-from sqlalchemy.dialects.mysql import DATETIME, INTEGER
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from app.db import UUIDBinary
-
-TS = DATETIME(fsp=6)
-NOW = text("CURRENT_TIMESTAMP(6)")
+TS = DateTime(timezone=True)
+NOW = text("now()")
+NEW_ID = text("uuidv7()")
 
 
 class Base(DeclarativeBase):
@@ -40,7 +40,7 @@ class Base(DeclarativeBase):
 
 
 def pk() -> Mapped[uuid.UUID]:
-    return mapped_column(UUIDBinary, primary_key=True, default=uuid.uuid7)
+    return mapped_column(Uuid, primary_key=True, default=uuid.uuid7, server_default=NEW_ID)
 
 
 def created_at() -> Mapped[datetime]:
@@ -49,7 +49,7 @@ def created_at() -> Mapped[datetime]:
 
 def ref(target: str, *, ondelete: str = "CASCADE", nullable: bool = False) -> Mapped[Any]:
     return mapped_column(
-        UUIDBinary, ForeignKey(f"{target}.id", ondelete=ondelete), index=True, nullable=nullable
+        Uuid, ForeignKey(f"{target}.id", ondelete=ondelete), index=True, nullable=nullable
     )
 
 
@@ -73,10 +73,10 @@ class Passkey(Base):
 
     id: Mapped[uuid.UUID] = pk()
     user_id: Mapped[uuid.UUID] = ref("users")
-    credential_id: Mapped[bytes] = mapped_column(VARBINARY(1023), unique=True)
+    credential_id: Mapped[bytes] = mapped_column(LargeBinary, unique=True)
     public_key: Mapped[bytes] = mapped_column(LargeBinary)
-    sign_count: Mapped[int] = mapped_column(INTEGER(unsigned=True), server_default="0")
-    transports: Mapped[list[str] | None] = mapped_column(JSON)
+    sign_count: Mapped[int] = mapped_column(BigInteger, server_default="0")
+    transports: Mapped[list[str] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = created_at()
     last_used_at: Mapped[datetime | None] = mapped_column(TS)
 
@@ -97,7 +97,7 @@ class Session(Base):
     id: Mapped[uuid.UUID] = pk()
     user_id: Mapped[uuid.UUID] = ref("users")
     device_id: Mapped[uuid.UUID | None] = ref("devices", nullable=True)
-    token_hash: Mapped[bytes] = mapped_column(BINARY(32), unique=True)
+    token_hash: Mapped[bytes] = mapped_column(LargeBinary, unique=True)
     created_at: Mapped[datetime] = created_at()
     expires_at: Mapped[datetime] = mapped_column(TS)
     revoked_at: Mapped[datetime | None] = mapped_column(TS)
@@ -113,12 +113,13 @@ class Family(Base):
 
 class Membership(Base):
     __tablename__ = "memberships"
+    __table_args__ = (Index("ix_memberships_user_id", "user_id", "family_id"),)
 
     family_id: Mapped[uuid.UUID] = mapped_column(
-        UUIDBinary, ForeignKey("families.id", ondelete="CASCADE"), primary_key=True
+        Uuid, ForeignKey("families.id", ondelete="CASCADE"), primary_key=True
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
-        UUIDBinary, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
     role: Mapped[Role] = mapped_column(
         Enum(Role, name="membership_role", values_callable=lambda e: [m.value for m in e]),
@@ -132,8 +133,18 @@ class Invite(Base):
 
     id: Mapped[uuid.UUID] = pk()
     family_id: Mapped[uuid.UUID] = ref("families")
-    token_hash: Mapped[bytes] = mapped_column(BINARY(32), unique=True)
+    token_hash: Mapped[bytes] = mapped_column(LargeBinary, unique=True)
     created_by: Mapped[uuid.UUID | None] = ref("users", ondelete="SET NULL", nullable=True)
     created_at: Mapped[datetime] = created_at()
     expires_at: Mapped[datetime] = mapped_column(TS)
     used_at: Mapped[datetime | None] = mapped_column(TS)
+
+
+class AuthChallenge(Base):
+    __tablename__ = "auth_challenges"
+
+    id: Mapped[uuid.UUID] = pk()
+    purpose: Mapped[str] = mapped_column(Enum("register", "login", name="challenge_purpose"))
+    challenge: Mapped[bytes] = mapped_column(LargeBinary)
+    data: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    expires_at: Mapped[datetime] = mapped_column(TS, index=True)
